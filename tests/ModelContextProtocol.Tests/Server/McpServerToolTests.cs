@@ -68,6 +68,41 @@ public partial class McpServerToolTests
     }
 
     [Fact]
+    public async Task BindsNestedArgumentPropertiesCaseInsensitively()
+    {
+        Mock<McpServer> mockServer = new();
+
+        JsonSerializerOptions options = new(McpJsonUtilities.DefaultOptions);
+        options.TypeInfoResolverChain.Add(JsonContext2.Default);
+        McpServerTool tool = McpServerTool.Create(
+            (WeatherRequest request) => $"{request.Location?.City}/{request.Days}",
+            new() { SerializerOptions = options });
+
+        var result = await tool.InvokeAsync(
+            new RequestContext<CallToolRequestParams>(mockServer.Object, CreateTestJsonRpcRequest(), new()
+            {
+                Name = "",
+                Arguments = new Dictionary<string, JsonElement>
+                {
+                    ["request"] = JsonDocument.Parse("""{"LOCATION":{"CITY":"Hefei"},"Days":3}""").RootElement,
+                },
+            }),
+            TestContext.Current.CancellationToken);
+        Assert.Equal("Hefei/3", (result.Content[0] as TextContentBlock)?.Text);
+    }
+
+    public sealed class WeatherRequest
+    {
+        public WeatherLocation? Location { get; set; }
+        public int Days { get; set; }
+    }
+
+    public sealed class WeatherLocation
+    {
+        public string? City { get; set; }
+    }
+
+    [Fact]
     public async Task SupportsCtorInjection()
     {
         MyService expectedMyService = new();
@@ -480,6 +515,57 @@ public partial class McpServerToolTests
         Assert.NotNull(result.StructuredContent);
         AssertMatchesJsonSchema(tool.ProtocolTool.OutputSchema.Value, result.StructuredContent);
     }
+
+    [Theory(Skip = "Requires reflection-based serialization", SkipType = typeof(JsonSerializer), SkipUnless = nameof(JsonSerializer.IsReflectionEnabledByDefault))]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StructuredOutput_DefaultOptions_IncludesRequiredNullProperties(bool useRecord)
+    {
+        McpServerTool tool = useRecord
+            ? McpServerTool.Create(() => new NullableNoteOrder("42", null), new() { Name = "tool", UseStructuredContent = true })
+            : McpServerTool.Create(() => new NullableNoteParcel { Id = "P-7", Note = null }, new() { Name = "tool", UseStructuredContent = true });
+
+        var result = await tool.InvokeAsync(CreateRequestContextWithProtocolVersion(Sep2106ProtocolVersion), TestContext.Current.CancellationToken);
+
+        Assert.NotNull(tool.ProtocolTool.OutputSchema);
+        Assert.Contains(tool.ProtocolTool.OutputSchema.Value.GetProperty("required").EnumerateArray(), e => e.GetString() == "note");
+        Assert.NotNull(result.StructuredContent);
+        Assert.Equal(JsonValueKind.Null, result.StructuredContent.Value.GetProperty("note").ValueKind);
+        AssertMatchesJsonSchema(tool.ProtocolTool.OutputSchema.Value, result.StructuredContent);
+    }
+
+    [Theory(Skip = "Requires reflection-based serialization", SkipType = typeof(JsonSerializer), SkipUnless = nameof(JsonSerializer.IsReflectionEnabledByDefault))]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task StructuredOutput_OmitsNullProperties_WhenConfigured(bool useAttribute)
+    {
+        McpServerTool tool = useAttribute
+            ? McpServerTool.Create(() => new OptionalNoteOrder("42"), new() { Name = "tool", UseStructuredContent = true })
+            : McpServerTool.Create(() => new OptionalNoteShipment("S-3"), new()
+            {
+                Name = "tool",
+                UseStructuredContent = true,
+                SerializerOptions = new(McpJsonUtilities.DefaultOptions) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull },
+            });
+
+        var result = await tool.InvokeAsync(CreateRequestContextWithProtocolVersion(Sep2106ProtocolVersion), TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result.StructuredContent);
+        Assert.False(result.StructuredContent.Value.TryGetProperty("note", out _));
+        AssertMatchesJsonSchema(tool.ProtocolTool.OutputSchema!.Value, result.StructuredContent);
+    }
+
+    public sealed record NullableNoteOrder(string Id, string? Note);
+
+    public sealed class NullableNoteParcel
+    {
+        public required string Id { get; init; }
+        public required string? Note { get; init; }
+    }
+
+    public sealed record OptionalNoteOrder(string Id, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null);
+
+    public sealed record OptionalNoteShipment(string Id, string? Note = null);
 
     [Fact]
     public async Task StructuredOutput_Enabled_VoidReturningTools_ReturnsExpectedSchema()
@@ -1272,6 +1358,7 @@ public partial class McpServerToolTests
     [JsonSerializable(typeof(int?))]
     [JsonSerializable(typeof(DateTimeOffset?))]
     [JsonSerializable(typeof(Person))]
+    [JsonSerializable(typeof(WeatherRequest))]
     partial class JsonContext2 : JsonSerializerContext;
 
     // ===== x-mcp-header tests =====

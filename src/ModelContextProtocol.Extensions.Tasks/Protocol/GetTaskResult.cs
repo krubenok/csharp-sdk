@@ -49,6 +49,7 @@ public abstract class GetTaskResult : Result
     /// Gets or sets an optional message describing the current task state.
     /// </summary>
     [JsonPropertyName("statusMessage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StatusMessage { get; set; }
 
     /// <summary>
@@ -67,12 +68,15 @@ public abstract class GetTaskResult : Result
     /// Gets or sets the time-to-live duration from creation, or <see langword="null"/> for unlimited.
     /// </summary>
     [JsonPropertyName("ttlMs")]
+    [JsonConverter(typeof(TimeSpanMillisecondsConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public TimeSpan? TimeToLive { get; set; }
 
     /// <summary>
     /// Gets or sets the suggested polling interval in milliseconds.
     /// </summary>
     [JsonPropertyName("pollIntervalMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? PollIntervalMs { get; set; }
 
     /// <summary>
@@ -134,7 +138,7 @@ public abstract class GetTaskResult : Result
                         lastUpdatedAt = reader.GetDateTimeOffset();
                         break;
                     case "ttlMs":
-                        ttlMs = reader.GetInt64();
+                        ttlMs = reader.TokenType is JsonTokenType.Null ? null : reader.GetInt64();
                         break;
                     case "pollIntervalMs":
                         pollIntervalMs = reader.GetInt64();
@@ -169,7 +173,7 @@ public abstract class GetTaskResult : Result
                             }
                             string requestKey = reader.GetString()!;
                             reader.Read();
-                            var inputRequest = JsonSerializer.Deserialize(ref reader, McpJsonUtilities.DefaultOptions.GetTypeInfo<InputRequest>())
+                            var inputRequest = JsonSerializer.Deserialize(ref reader, McpJsonUtilities.ProtocolOptions.GetTypeInfo<InputRequest>())
                                 ?? throw new JsonException($"Failed to deserialize InputRequest for key '{requestKey}'.");
                             inputRequests[requestKey] = inputRequest;
                         }
@@ -287,9 +291,13 @@ public abstract class GetTaskResult : Result
             writer.WriteString("createdAt", value.CreatedAt);
             writer.WriteString("lastUpdatedAt", value.LastUpdatedAt);
 
-            if (value.TimeToLive is not null)
+            if (value.TimeToLive is { } timeToLive)
             {
-                writer.WriteNumber("ttlMs", (long)value.TimeToLive.Value.TotalMilliseconds);
+                writer.WriteNumber("ttlMs", (long)timeToLive.TotalMilliseconds);
+            }
+            else
+            {
+                writer.WriteNull("ttlMs");
             }
 
             if (value.PollIntervalMs is not null)
@@ -315,7 +323,7 @@ public abstract class GetTaskResult : Result
                         foreach (var kvp in reqs)
                         {
                             writer.WritePropertyName(kvp.Key);
-                            JsonSerializer.Serialize(writer, kvp.Value, McpJsonUtilities.DefaultOptions.GetTypeInfo<InputRequest>());
+                            JsonSerializer.Serialize(writer, kvp.Value, McpJsonUtilities.ProtocolOptions.GetTypeInfo<InputRequest>());
                         }
                     }
                     writer.WriteEndObject();
@@ -446,5 +454,6 @@ public sealed class InputRequiredTaskResult : GetTaskResult
     /// (e.g., a sampling, elicitation, or roots-list request).
     /// </remarks>
     [JsonPropertyName("inputRequests")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IDictionary<string, InputRequest>? InputRequests { get; set; }
 }
