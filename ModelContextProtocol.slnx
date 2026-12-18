@@ -39,16 +39,29 @@
   <Folder Name="/docs/concepts/progress/samples/server/">
     <Project Path="docs/concepts/progress/samples/server/Progress.csproj" />
   </Folder>
+  <Folder Name="/docs/concepts/transports/" />
+  <Folder Name="/docs/concepts/transports/samples/" />
+  <Folder Name="/docs/concepts/transports/samples/integration-testing/" />
+  <Folder Name="/docs/concepts/transports/samples/integration-testing/server/">
+    <Project Path="docs/concepts/transports/samples/integration-testing/server/IntegrationTestingMcpServer.csproj" />
+  </Folder>
+  <Folder Name="/docs/concepts/transports/samples/integration-testing/tests/">
+    <Project Path="docs/concepts/transports/samples/integration-testing/tests/IntegrationTestingMcpServer.Tests.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/AspNetCoreMcpPerSessionTools/AspNetCoreMcpPerSessionTools.csproj" />
     <Project Path="samples/AspNetCoreMcpServer/AspNetCoreMcpServer.csproj" />
     <Project Path="samples/ChatWithTools/ChatWithTools.csproj" />
-    <Project Path="samples/EverythingServer/EverythingServer.csproj" />
+    <Project Path="samples/EverythingServer.Core/EverythingServer.Core.csproj" />
+    <Project Path="samples/EverythingServer.Http/EverythingServer.Http.csproj" />
+    <Project Path="samples/EverythingServer.Stdio/EverythingServer.Stdio.csproj" />
     <Project Path="samples/InMemoryTransport/InMemoryTransport.csproj" />
     <Project Path="samples/ProtectedMcpClient/ProtectedMcpClient.csproj" />
     <Project Path="samples/ProtectedMcpServer/ProtectedMcpServer.csproj" />
     <Project Path="samples/QuickstartClient/QuickstartClient.csproj" />
     <Project Path="samples/QuickstartWeatherServer/QuickstartWeatherServer.csproj" />
+    <Project Path="samples/SkillsClient/SkillsClient.csproj" />
+    <Project Path="samples/SkillsServer/SkillsServer.csproj" />
     <Project Path="samples/TasksExtension/TasksExtension.csproj" />
     <Project Path="samples/TestServerWithHosting/TestServerWithHosting.csproj" />
     <Project Path="samples/WeatherAppServer/WeatherAppServer.csproj" />
@@ -69,6 +82,7 @@
     <Project Path="src/ModelContextProtocol.AspNetCore/ModelContextProtocol.AspNetCore.csproj" />
     <Project Path="src/ModelContextProtocol.Core/ModelContextProtocol.Core.csproj" />
     <Project Path="src/ModelContextProtocol.Extensions.Apps/ModelContextProtocol.Extensions.Apps.csproj" />
+    <Project Path="src/ModelContextProtocol.Extensions.Skills/ModelContextProtocol.Extensions.Skills.csproj" />
     <Project Path="src/ModelContextProtocol.Extensions.Tasks/ModelContextProtocol.Extensions.Tasks.csproj" />
     <Project Path="src/ModelContextProtocol/ModelContextProtocol.csproj" />
   </Folder>

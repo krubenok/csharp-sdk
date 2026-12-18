@@ -11,12 +11,12 @@
     <IsTestProject>true</IsTestProject>
     <RootNamespace>ModelContextProtocol.Tests</RootNamespace>
     <!-- https://github.com/dotnet/sdk/issues/51060 -->
-    <NoWarn>$(NoWarn);NU1903;NU1902;MCP9006</NoWarn>
+    <NoWarn>$(NoWarn);NU1903;NU1902;MCP9006;MCPEXP005</NoWarn>
     <!-- Define for conditional TimeProvider support in InMemoryMcpTaskStore -->
     <DefineConstants>$(DefineConstants);MCP_TEST_TIME_PROVIDER</DefineConstants>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(TargetFramework)' == 'net9.0'">
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <!-- For better test coverage, only disable reflection in one of the targets -->
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
   </PropertyGroup>
@@ -41,6 +41,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\ModelContextProtocol\Server\DistributedCacheEventIdFormatter.cs" Link="DistributedCacheEventIdFormatter.cs" />
+    <Compile Include="..\..\src\ModelContextProtocol.Extensions.Skills\SkillFrontmatter.cs" Link="SkillFrontmatter.cs" />
+    <Compile Include="..\..\samples\SkillsServer\DatabaseStyleHandlers.cs" Link="Samples\DatabaseStyleHandlers.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
@@ -50,6 +52,17 @@
 
   <ItemGroup Condition="'$(TargetFramework)' != 'net472'">
     <Compile Include="..\..\src\Common\Polyfills\System\IdHelpers.cs" Link="Polyfills\IdHelpers.cs" />
+  </ItemGroup>
+
+  <!-- The SkillsClient sample (.NET 10) verifies fetched frontmatter with this reader; compile it here to test it. -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'net472'">
+    <Compile Include="..\..\samples\SkillsClient\YamlFrontmatterReader.cs" Link="Samples\YamlFrontmatterReader.cs" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <!-- The EverythingServer sample (.NET 10) shares its handlers through EverythingServer.Core; compile them here to test them. -->
+  <ItemGroup Condition="'$(TargetFramework)' != 'net472'">
+    <Compile Include="..\..\samples\EverythingServer.Core\**\*.cs" Link="Samples\EverythingServer\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
@@ -84,6 +97,7 @@
     <ProjectReference Include="..\..\src\ModelContextProtocol\ModelContextProtocol.csproj" />
     <ProjectReference Include="..\..\src\ModelContextProtocol.Core\ModelContextProtocol.Core.csproj" />
     <ProjectReference Include="..\..\src\ModelContextProtocol.Extensions.Apps\ModelContextProtocol.Extensions.Apps.csproj" />
+    <ProjectReference Include="..\..\src\ModelContextProtocol.Extensions.Skills\ModelContextProtocol.Extensions.Skills.csproj" />
     <ProjectReference Include="..\..\src\ModelContextProtocol.Extensions.Tasks\ModelContextProtocol.Extensions.Tasks.csproj" />
     <ProjectReference Include="..\ModelContextProtocol.TestServer\ModelContextProtocol.TestServer.csproj" />
     <ProjectReference Include="..\..\samples\TestServerWithHosting\TestServerWithHosting.csproj" />

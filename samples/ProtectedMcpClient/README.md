@@ -12,7 +12,7 @@ The Protected MCP Client sample shows how to:
 
 ## Prerequisites
 
-- .NET 9.0 or later
+- .NET 10.0 or later
 - A running TestOAuthServer (for OAuth authentication)
 - A running ProtectedMcpServer (for MCP services)
 
@@ -24,7 +24,7 @@ First, you need to start the TestOAuthServer which provides OAuth authentication
 
 ```bash
 cd tests\ModelContextProtocol.TestOAuthServer
-dotnet run --framework net9.0
+dotnet run --framework net10.0
 ```
 
 The OAuth server will start at `https://localhost:7029`
@@ -68,6 +68,8 @@ The client is configured with:
 - **Redirect URI**: `http://localhost:1179/callback`
 - **OAuth Server**: `https://localhost:7029`
 - **Protected Resource**: `http://localhost:7071`
+
+The authorization server must advertise `S256` PKCE support in its metadata. The test server does this by default. The SDK rejects missing PKCE advertisement and, by default, unavailable authorization server metadata; see [OAuth PKCE metadata validation](../../docs/concepts/transports/transports.md#oauth-pkce-metadata-validation) for the narrowly scoped, process-wide legacy compatibility switch and its security requirements.
 
 ## Available Tools
 

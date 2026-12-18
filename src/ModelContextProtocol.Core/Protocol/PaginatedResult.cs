@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ModelContextProtocol.Protocol;
 
 /// <summary>
@@ -17,7 +19,14 @@ namespace ModelContextProtocol.Protocol;
 /// </remarks>
 public abstract class PaginatedResult : Result
 {
-    private protected PaginatedResult()
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PaginatedResult"/> class.
+    /// </summary>
+    /// <remarks>
+    /// This constructor is <see langword="protected"/> rather than <c>private protected</c> so that extension
+    /// packages implementing paginated methods defined outside the core specification can derive from it.
+    /// </remarks>
+    protected PaginatedResult()
     {
     }
 
@@ -30,5 +39,6 @@ public abstract class PaginatedResult : Result
     /// to fetch the next page. When there are no more results to return, the <see cref="NextCursor"/> property
     /// will be <see langword="null"/>.
     /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; set; }
 }

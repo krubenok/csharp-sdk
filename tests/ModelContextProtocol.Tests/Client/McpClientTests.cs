@@ -51,7 +51,7 @@ public class McpClientTests : ClientServerTestBase
     {
         await using McpClient client = await CreateMcpClientForServer();
 
-        var serverInfo = client.ServerInfo;
+        var serverInfo = Assert.IsType<Implementation>(client.ServerInfo);
         Assert.Equal("test-server", serverInfo.Name);
         Assert.Equal("1.0.0", serverInfo.Version);
         Assert.Equal("A test server for unit testing", serverInfo.Description);
@@ -653,6 +653,7 @@ public class McpClientTests : ClientServerTestBase
 
                 string resultText = toolResult.Result?.ToString() ?? string.Empty;
                 Assert.Contains("Weather in Paris: sunny", resultText);
+                Assert.DoesNotContain("callId", resultText);
 
                 return Task.FromResult<ChatResponse>(new([
                     new ChatMessage(ChatRole.User, messages.First().Contents),

@@ -18,6 +18,9 @@ namespace ModelContextProtocol;
 /// package is one such consumer. These APIs remain experimental until additional
 /// extensibility scenarios validate the design.
 /// </description></item>
+/// <item><description>
+/// <c>MCPEXP005</c> covers the experimental MCP Skills extension APIs.
+/// </description></item>
 /// </list>
 /// <para>
 /// When an experimental API is associated with an experimental specification, the message
@@ -66,6 +69,21 @@ internal static class Experimentals
     public const string Apps_Url = "https://github.com/modelcontextprotocol/csharp-sdk/blob/main/docs/list-of-diagnostics.md#mcpexp003";
 
     /// <summary>
+    /// Diagnostic ID for experimental MCP Skills extension APIs.
+    /// </summary>
+    public const string Skills_DiagnosticId = "MCPEXP005";
+
+    /// <summary>
+    /// Message for the experimental MCP Skills extension APIs.
+    /// </summary>
+    public const string Skills_Message = "The MCP Skills extension is experimental and subject to change.";
+
+    /// <summary>
+    /// URL for the experimental MCP Skills extension APIs.
+    /// </summary>
+    public const string Skills_Url = "https://github.com/modelcontextprotocol/csharp-sdk/blob/main/docs/list-of-diagnostics.md#mcpexp005";
+
+    /// <summary>
     /// Diagnostic ID for SDK extensibility APIs that enable independently packaged features,
     /// such as Tasks, without requiring Core awareness of those features.
     /// </summary>
@@ -105,4 +123,22 @@ internal static class Experimentals
     /// </summary>
     public const string RunSessionHandler_Url = "https://github.com/modelcontextprotocol/csharp-sdk/blob/main/docs/list-of-diagnostics.md#mcpexp002";
 
+    /// <summary>
+    /// Diagnostic ID for the experimental <c>McpClientTool.WithResultMarshaling</c> API.
+    /// </summary>
+    /// <remarks>
+    /// This uses the same diagnostic ID as <see cref="Extensibility_DiagnosticId"/> because
+    /// both are experimental SDK APIs unrelated to the MCP specification.
+    /// </remarks>
+    public const string ResultMarshaling_DiagnosticId = "MCPEXP002";
+
+    /// <summary>
+    /// Message for the experimental <c>McpClientTool.WithResultMarshaling</c> API.
+    /// </summary>
+    public const string ResultMarshaling_Message = "McpClientTool.WithResultMarshaling is experimental and may be removed or changed in a future release.";
+
+    /// <summary>
+    /// URL for the experimental <c>McpClientTool.WithResultMarshaling</c> API.
+    /// </summary>
+    public const string ResultMarshaling_Url = "https://github.com/modelcontextprotocol/csharp-sdk/blob/main/docs/list-of-diagnostics.md#mcpexp002";
 }
