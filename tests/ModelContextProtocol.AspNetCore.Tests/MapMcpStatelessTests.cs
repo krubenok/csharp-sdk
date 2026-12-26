@@ -12,6 +12,44 @@ public class MapMcpStatelessTests(ITestOutputHelper outputHelper) : MapMcpStream
     protected override bool UseStreamableHttp => true;
     protected override bool Stateless => true;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TypedToolSelectionUsesThePerRequestVersion(bool marchOnly)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var tool = McpServerTool.Create(() => 42, new() { Name = "answer", UseStructuredContent = true });
+        Builder.Services.AddMcpServer(o => o.SupportedProtocolVersions = marchOnly
+            ? ["2027-03-30"]
+            : ["2027-03-30", "2026-07-28", "2025-11-25"])
+            .WithHttpTransport(ConfigureStateless)
+            .WithTools([tool]);
+
+        await using var app = Builder.Build();
+        app.MapMcp();
+        await app.StartAsync(token);
+
+        await using var client = await ConnectAsync(configureClient: o => o.ProtocolVersion = null);
+        Assert.Equal("2027-03-30", client.NegotiatedProtocolVersion);
+        Assert.Equal(42, await client.CallToolValueAsync<int>("answer", cancellationToken: token));
+
+        if (!marchOnly)
+        {
+            await using var july = await ConnectAsync(configureClient: o => o.ProtocolVersion = "2026-07-28");
+            var released = await july.CallToolAsync("answer", cancellationToken: token);
+            Assert.Null(released.ResultSchema);
+            Assert.Equal(42, released.StructuredContent!.Value.GetInt32());
+
+            await using var legacy = await ConnectAsync(configureClient: o => o.ProtocolVersion = "2025-11-25");
+            var wrapped = await legacy.CallToolValueAsync("answer", cancellationToken: token);
+            Assert.Equal(42, wrapped.GetProperty("result").GetInt32());
+
+            var latest = await client.CallToolTypedAsync("answer", cancellationToken: token);
+            Assert.Equal(42, latest.Result.GetInt32());
+            Assert.Equal("integer", latest.ResultSchema.GetProperty("type").GetString());
+        }
+    }
+
     // In stateless mode each HTTP request is served by a fresh, un-negotiated McpServer, so the
     // session-level NegotiatedProtocolVersion is null when the server span is tagged. The tag must
     // therefore come from the per-request MCP-Protocol-Version header / _meta value. Exercising more

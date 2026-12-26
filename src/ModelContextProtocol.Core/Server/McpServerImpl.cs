@@ -73,7 +73,7 @@ internal sealed partial class McpServerImpl : McpServer
         _sessionTransport = transport;
         ServerOptions = options;
         Services = serviceProvider;
-        _supportedProtocolVersions = GetConfiguredSupportedProtocolVersions(options.ProtocolVersion);
+        _supportedProtocolVersions = McpProtocolVersions.GetServerVersions(options.ProtocolVersion, options.SupportedProtocolVersions);
         _initializeHandshakeProtocolVersions = [.. _supportedProtocolVersions.Where(McpProtocolVersions.SupportsInitializeHandshake)];
         _perRequestMetadataProtocolVersions = [.. _supportedProtocolVersions.Where(McpProtocolVersions.RequiresPerRequestMetadata)];
         _serverOnlyEndpointName = $"Server ({options.ServerInfo?.Name ?? DefaultImplementation.Name} {options.ServerInfo?.Version ?? DefaultImplementation.Version})";
@@ -453,23 +453,6 @@ internal sealed partial class McpServerImpl : McpServer
         }
     }
 
-    private static string[] GetConfiguredSupportedProtocolVersions(string? protocolVersion)
-    {
-        if (protocolVersion is null)
-        {
-            return McpProtocolVersions.SupportedProtocolVersions;
-        }
-
-        if (!McpProtocolVersions.IsSupportedProtocolVersion(protocolVersion))
-        {
-            throw new McpException(
-                $"Unsupported server protocol version '{protocolVersion}'. Supported protocol versions: " +
-                string.Join(", ", McpProtocolVersions.SupportedProtocolVersions) + ".");
-        }
-
-        return [protocolVersion];
-    }
-
     private void ValidateNotificationBoundary(JsonRpcNotification notification)
     {
         if (notification.Method == NotificationMethods.InitializedNotification &&
@@ -720,9 +703,9 @@ internal sealed partial class McpServerImpl : McpServer
                 // and later protocol revisions, so those versions must use server/discover with
                 // per-request _meta instead.
                 string? protocolVersion = options.ProtocolVersion;
-                if (protocolVersion is { } configuredProtocolVersion &&
-                    McpProtocolVersions.IsJuly2026OrLaterProtocolVersion(configuredProtocolVersion))
+                if (_initializeHandshakeProtocolVersions.Length == 0)
                 {
+                    var configuredProtocolVersion = _perRequestMetadataProtocolVersions[0];
                     throw new UnsupportedProtocolVersionException(
                         configuredProtocolVersion,
                         _initializeHandshakeProtocolVersions,
@@ -741,17 +724,14 @@ internal sealed partial class McpServerImpl : McpServer
                                 $"Protocol version '{clientProtocolVersion}' is not available through the initialize handshake.");
                         }
 
-                        protocolVersion = McpProtocolVersions.SupportsInitializeHandshake(clientProtocolVersion) ?
-                            clientProtocolVersion :
-                            McpProtocolVersions.November2025ProtocolVersion;
-                    }
-                    else
-                    {
-                        protocolVersion = McpProtocolVersions.November2025ProtocolVersion;
+                        if (_initializeHandshakeProtocolVersions.Contains(clientProtocolVersion))
+                        {
+                            protocolVersion = clientProtocolVersion;
+                        }
                     }
                 }
 
-                string negotiatedProtocolVersion = protocolVersion ?? McpProtocolVersions.November2025ProtocolVersion;
+                string negotiatedProtocolVersion = protocolVersion ?? _initializeHandshakeProtocolVersions.OrderByDescending(v => v, StringComparer.Ordinal).First();
 
                 // initialize may supersede a legacy transport version. ValidateInitializeRequestBoundary
                 // prevents it from downgrading an established modern session.
@@ -1661,6 +1641,11 @@ internal sealed partial class McpServerImpl : McpServer
                 callToolHandler,
                 callToolWithAlternateFilters,
                 tools);
+        }
+        if (_supportedProtocolVersions.Contains(McpProtocolVersions.March2027ProtocolVersion))
+        {
+            listToolsHandler = ProjectToolList(listToolsHandler);
+            callToolWithAlternateHandler = ProjectToolCall(callToolWithAlternateHandler, listToolsHandler, options);
         }
         ServerCapabilities.Tools.ListChanged = listChanged;
 

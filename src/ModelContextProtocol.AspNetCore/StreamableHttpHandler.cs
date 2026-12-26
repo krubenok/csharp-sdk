@@ -38,11 +38,6 @@ internal sealed partial class StreamableHttpHandler(
         "to use stateful MCP sessions. Configure authentication to provide one.";
 
     /// <summary>
-    /// All protocol versions supported by this implementation.
-    /// </summary>
-    private static readonly string[] s_supportedProtocolVersions = McpProtocolVersions.SupportedProtocolVersions;
-
-    /// <summary>
     /// The supported protocol versions that still allow Streamable HTTP sessions (excluding 2026-07-28 and
     /// later). Used when refusing a 2026-07-28 request on a fully stateful server so a dual-path client falls
     /// back to the initialize handshake instead of retrying the 2026-07-28 version.
@@ -113,7 +108,8 @@ internal sealed partial class StreamableHttpHandler(
 
         // Validated after the body parse (rather than first) so the rejection can echo the request's
         // JSON-RPC id: every error response for a parseable request MUST carry its id.
-        var configuredSupportedProtocolVersions = GetConfiguredSupportedProtocolVersions(mcpServerOptionsSnapshot.Value.ProtocolVersion);
+        var configuredSupportedProtocolVersions = McpProtocolVersions.GetServerVersions(
+            mcpServerOptionsSnapshot.Value.ProtocolVersion, mcpServerOptionsSnapshot.Value.SupportedProtocolVersions);
         if (!ValidateProtocolVersionHeader(context, configuredSupportedProtocolVersions, IsStatelessOnly, out var protocolVersionError))
         {
             await WriteJsonRpcErrorDetailAsync(context, protocolVersionError, StatusCodes.Status400BadRequest, requestId);
@@ -215,7 +211,8 @@ internal sealed partial class StreamableHttpHandler(
 
     public async Task HandleGetRequestAsync(HttpContext context)
     {
-        var configuredSupportedProtocolVersions = GetConfiguredSupportedProtocolVersions(mcpServerOptionsSnapshot.Value.ProtocolVersion);
+        var configuredSupportedProtocolVersions = McpProtocolVersions.GetServerVersions(
+            mcpServerOptionsSnapshot.Value.ProtocolVersion, mcpServerOptionsSnapshot.Value.SupportedProtocolVersions);
         if (!ValidateProtocolVersionHeader(context, configuredSupportedProtocolVersions, IsStatelessOnly, out var protocolVersionError))
         {
             await WriteJsonRpcErrorDetailAsync(context, protocolVersionError, StatusCodes.Status400BadRequest);
@@ -334,7 +331,8 @@ internal sealed partial class StreamableHttpHandler(
 
     public async Task HandleDeleteRequestAsync(HttpContext context)
     {
-        var configuredSupportedProtocolVersions = GetConfiguredSupportedProtocolVersions(mcpServerOptionsSnapshot.Value.ProtocolVersion);
+        var configuredSupportedProtocolVersions = McpProtocolVersions.GetServerVersions(
+            mcpServerOptionsSnapshot.Value.ProtocolVersion, mcpServerOptionsSnapshot.Value.SupportedProtocolVersions);
         if (!ValidateProtocolVersionHeader(context, configuredSupportedProtocolVersions, IsStatelessOnly, out var protocolVersionError))
         {
             await WriteJsonRpcErrorDetailAsync(context, protocolVersionError, StatusCodes.Status400BadRequest);
@@ -870,23 +868,6 @@ internal sealed partial class StreamableHttpHandler(
 
         errorDetail = null;
         return true;
-    }
-
-    private static string[] GetConfiguredSupportedProtocolVersions(string? protocolVersion)
-    {
-        if (protocolVersion is null)
-        {
-            return s_supportedProtocolVersions;
-        }
-
-        if (!McpProtocolVersions.IsSupportedProtocolVersion(protocolVersion))
-        {
-            throw new McpException(
-                $"Unsupported server protocol version '{protocolVersion}'. Supported protocol versions: " +
-                string.Join(", ", McpProtocolVersions.SupportedProtocolVersions) + ".");
-        }
-
-        return [protocolVersion];
     }
 
     /// <summary>

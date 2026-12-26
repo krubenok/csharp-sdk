@@ -100,6 +100,8 @@ public sealed class Tool : IBaseMetadata
     /// </para>
     /// <para>
     /// The schema describes the shape of the value placed in <see cref="CallToolResult.StructuredContent"/>.
+    /// On the typed tool revision, this property must contain a JSON Schema object describing
+    /// <see cref="TypedToolResult.Result"/> on success.
     /// Unlike <see cref="InputSchema"/>, the top-level <c>type</c> is not required to be <c>"object"</c>.
     /// </para>
     /// </remarks>

@@ -126,6 +126,8 @@ public sealed class McpServerToolCreateOptions
     /// <remarks>
     /// When enabled, the tool will attempt to populate the <see cref="Tool.OutputSchema"/>
     /// and provide structured content in the <see cref="CallToolResult.StructuredContent"/> property.
+    /// On the typed tool revision the SDK uses that schema and value to build a
+    /// <see cref="TypedToolResult"/> for the wire.
     /// </remarks>
     public bool UseStructuredContent { get; set; }
 
@@ -148,6 +150,12 @@ public sealed class McpServerToolCreateOptions
     /// </para>
     /// </remarks>
     public JsonElement? OutputSchema { get; set; }
+
+    /// <summary>
+    /// Gets or sets a formatter for the presentation of a structured value to earlier clients.
+    /// It receives the natural JSON value before any legacy object wrapping and is skipped for typed results.
+    /// </summary>
+    public Func<JsonElement, IList<ContentBlock>>? LegacyContentFormatter { get; set; }
 
     /// <summary>
     /// Gets or sets the JSON serializer options to use when marshalling data to/from JSON.
@@ -213,6 +221,7 @@ public sealed class McpServerToolCreateOptions
             ReadOnly = ReadOnly,
             UseStructuredContent = UseStructuredContent,
             OutputSchema = OutputSchema,
+            LegacyContentFormatter = LegacyContentFormatter,
             SerializerOptions = SerializerOptions,
             SchemaCreateOptions = SchemaCreateOptions,
             Metadata = Metadata,

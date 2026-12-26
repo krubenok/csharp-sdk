@@ -15,6 +15,7 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
 {
     private readonly IReadOnlyList<object> _metadata;
     private readonly bool? _returnsCallToolResult;
+    private readonly Func<JsonElement, IList<ContentBlock>>? _legacyContentFormatter;
 
     /// <summary>
     /// Creates an <see cref="McpServerTool"/> instance for a method, specified via a <see cref="Delegate"/> instance.
@@ -71,7 +72,7 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
             returnsCallToolResult: ReturnsCallToolResult(method));
     }
 
-    private static bool? ReturnsCallToolResult(MethodInfo method)
+    private static Type GetResultType(MethodInfo method)
     {
         Type returnType = method.ReturnType;
         if (returnType.IsGenericType &&
@@ -80,6 +81,12 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
             returnType = returnType.GetGenericArguments()[0];
         }
 
+        return returnType;
+    }
+
+    private static bool? ReturnsCallToolResult(MethodInfo method)
+    {
+        Type returnType = GetResultType(method);
         return returnType == typeof(CallToolResult) ? true :
             returnType.IsAssignableFrom(typeof(CallToolResult)) ? null : false;
     }
@@ -174,7 +181,7 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
                 options.Meta;
         }
 
-        return new AIFunctionMcpServerTool(function, tool, options?.Services, options?.Metadata ?? [], returnsCallToolResult);
+        return new AIFunctionMcpServerTool(function, tool, options?.Services, options?.Metadata ?? [], returnsCallToolResult, options?.LegacyContentFormatter);
     }
 
     private static McpServerToolCreateOptions DeriveOptions(MethodInfo method, McpServerToolCreateOptions? options)
@@ -237,7 +244,8 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
 
     /// <summary>Initializes a new instance of the <see cref="McpServerTool"/> class.</summary>
     private AIFunctionMcpServerTool(
-        AIFunction function, Tool tool, IServiceProvider? serviceProvider, IReadOnlyList<object> metadata, bool? returnsCallToolResult)
+        AIFunction function, Tool tool, IServiceProvider? serviceProvider, IReadOnlyList<object> metadata, bool? returnsCallToolResult,
+        Func<JsonElement, IList<ContentBlock>>? legacyContentFormatter)
     {
         ValidateToolName(tool.Name);
 
@@ -246,6 +254,7 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
 
         _metadata = metadata;
         _returnsCallToolResult = returnsCallToolResult;
+        _legacyContentFormatter = legacyContentFormatter;
     }
 
     /// <inheritdoc />
@@ -319,7 +328,54 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
             return callToolResult;
         }
 
-        JsonElement? structuredContent = CreateStructuredResponse(result, request.Server.NegotiatedProtocolVersion);
+        string? version = request.Server.NegotiatedProtocolVersion;
+        var typed = result as TypedToolResult;
+        if (typed is { IsError: true })
+        {
+            return new()
+            {
+                IsError = true,
+                Content = [new TextContentBlock { Text = typed.Result.GetString() ?? "Tool execution failed." }],
+                Meta = typed.Meta,
+            };
+        }
+
+        if (typed is not null)
+        {
+            result = typed.Result;
+        }
+
+        JsonElement? structuredContent = CreateStructuredResponse(result, version, out var value);
+        if (McpProtocolVersions.UsesTypedToolResults(version) && result is not ErrorContent)
+        {
+            // The final envelope is built after tool filters run. Avoid serializing a duplicate text mirror.
+            return new()
+            {
+                StructuredContent = structuredContent ?? JsonElement.Parse("null"),
+                ResultSchema = typed?.ResultSchema,
+                Meta = typed?.Meta,
+            };
+        }
+
+        if (structuredContent is null && result is null && ProtocolTool.OutputSchema is not null &&
+            request.Server.ServerOptions.SupportedProtocolVersions?.Contains(McpProtocolVersions.March2027ProtocolVersion) == true)
+        {
+            // The same null returned to a July peer is an explicit value, not an absent field.
+            structuredContent = JsonElement.Parse("null");
+        }
+
+        if ((typed is not null || _legacyContentFormatter is not null) && ProtocolTool.OutputSchema is not null)
+        {
+            var natural = value ?? JsonElement.Parse("null");
+            return new()
+            {
+                StructuredContent = structuredContent,
+                Content = _legacyContentFormatter?.Invoke(natural) ??
+                    [new TextContentBlock { Text = natural.ValueKind == JsonValueKind.String ? natural.GetString()! : natural.GetRawText() }],
+                Meta = typed?.Meta,
+            };
+        }
+
         return result switch
         {
             AIContent aiContent => new()
@@ -546,6 +602,12 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
             return explicitSchema;
         }
 
+        // The envelope is host-only. Dynamic handlers describe each result at invocation time.
+        if (function.UnderlyingMethod is { } method && GetResultType(method) == typeof(TypedToolResult))
+        {
+            return JsonElement.Parse("{}");
+        }
+
         if (function.ReturnJsonSchema is { } returnSchema)
         {
             return returnSchema;
@@ -683,29 +745,35 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
     /// Rebases root-relative schema references when moving a schema, without changing literal
     /// instance data or references inside resources that declare their own identifier.
     /// </summary>
-    private static void RewriteRefPointers(JsonNode? node, string prefix = "/properties/result")
+    private static void RewriteRefPointers(JsonNode? node, string prefix = "/properties/result") =>
+        VisitSchema(node, obj =>
+        {
+            if (obj["$id"] is JsonValue idNode &&
+                idNode.TryGetValue<string>(out string? id) && !string.IsNullOrEmpty(id))
+            {
+                return false;
+            }
+
+            RewriteRefProperty(obj, "$ref", prefix);
+            RewriteRefProperty(obj, "$dynamicRef", prefix);
+            return true;
+        });
+
+    // Visit schema positions only. For example, a $ref inside an enum value is data.
+    internal static void VisitSchema(JsonNode? node, Func<JsonObject, bool> visit)
     {
         if (node is JsonArray array)
         {
             foreach (JsonNode? item in array)
             {
-                RewriteRefPointers(item, prefix);
+                VisitSchema(item, visit);
             }
 
             return;
         }
 
-        if (node is JsonObject obj)
+        if (node is JsonObject obj && visit(obj))
         {
-            if (obj["$id"] is JsonValue idNode &&
-                idNode.TryGetValue<string>(out string? id) && !string.IsNullOrEmpty(id))
-            {
-                return;
-            }
-
-            RewriteRefProperty(obj, "$ref", prefix);
-            RewriteRefProperty(obj, "$dynamicRef", prefix);
-
             foreach (var property in obj)
             {
                 switch (property.Key)
@@ -719,7 +787,7 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
                         {
                             foreach (var schema in schemas)
                             {
-                                RewriteRefPointers(schema.Value, prefix);
+                                VisitSchema(schema.Value, visit);
                             }
                         }
                         break;
@@ -739,7 +807,7 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
                     case "then":
                     case "else":
                     case "contentSchema":
-                        RewriteRefPointers(property.Value, prefix);
+                        VisitSchema(property.Value, visit);
                         break;
                 }
             }
@@ -762,15 +830,16 @@ internal sealed partial class AIFunctionMcpServerTool : McpServerTool
         }
     }
 
-    private JsonElement? CreateStructuredResponse(object? aiFunctionResult, string? negotiatedProtocolVersion)
+    private JsonElement? CreateStructuredResponse(object? aiFunctionResult, string? negotiatedProtocolVersion, out JsonElement? elementResult)
     {
         if (ProtocolTool.OutputSchema is null)
         {
             // Only provide structured responses if the tool has an output schema defined.
+            elementResult = null;
             return null;
         }
 
-        JsonElement? elementResult = aiFunctionResult switch
+        elementResult = aiFunctionResult switch
         {
             JsonElement jsonElement => jsonElement,
             JsonNode node => JsonSerializer.SerializeToElement(node, McpJsonUtilities.JsonContext.Default.JsonNode),

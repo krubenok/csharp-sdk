@@ -5,14 +5,16 @@ namespace ModelContextProtocol.Protocol;
 /// </summary>
 internal static class McpProtocolVersions
 {
+    /// <summary>The planned revision with typed tool results (SEP-3676).</summary>
+    public const string March2027ProtocolVersion = "2027-03-30";
+
     /// <summary>
     /// The 2026-07-28 MCP protocol revision (SEP-2575 + SEP-2567). It removed the <c>initialize</c>
     /// handshake and <c>Mcp-Session-Id</c>, so Streamable HTTP no longer has sessions; it also enabled
     /// MRTR (SEP-2322) and made the standard MCP request headers (<c>Mcp-Method</c>, <c>Mcp-Name</c>)
     /// required. Behaviors that began at this revision are gated by ordinal-comparing the per-request
     /// version against it (see <see cref="IsJuly2026OrLaterProtocolVersion"/>), so it underpins the more
-    /// semantically named helpers. It is also the latest revision this SDK supports, so clients prefer it
-    /// by default.
+    /// semantically named helpers. Clients use this revision for their initial discovery probe.
     /// </summary>
     public const string July2026ProtocolVersion = "2026-07-28";
 
@@ -50,7 +52,11 @@ internal static class McpProtocolVersions
     internal static readonly string[] PerRequestMetadataProtocolVersions =
     [
         July2026ProtocolVersion,
+        March2027ProtocolVersion,
     ];
+
+    // Existing servers must be able to review their tools before publishing structured values to programs.
+    private static readonly string[] s_defaultServerVersions = [.. InitializeHandshakeProtocolVersions, July2026ProtocolVersion];
 
     /// <summary>
     /// All protocol versions supported by this implementation.
@@ -75,6 +81,44 @@ internal static class McpProtocolVersions
     /// </summary>
     internal static bool IsSupportedProtocolVersion(string? protocolVersion)
         => protocolVersion is not null && SupportedProtocolVersions.Contains(protocolVersion);
+
+    /// <summary>Share the same revision selection between discovery, request handling and HTTP header checks.</summary>
+    internal static string[] GetServerVersions(string? pinnedVersion, IReadOnlyList<string>? versions)
+    {
+        if (pinnedVersion is not null && versions is not null)
+        {
+            throw new McpException("Specify either ProtocolVersion or SupportedProtocolVersions.");
+        }
+
+        if (pinnedVersion is not null)
+        {
+            versions = [pinnedVersion];
+        }
+        if (versions is null)
+        {
+            return s_defaultServerVersions;
+        }
+        if (versions.Count == 0)
+        {
+            throw new McpException("SupportedProtocolVersions must contain at least one version.");
+        }
+
+        var snapshot = versions.Distinct(StringComparer.Ordinal).ToArray();
+        foreach (string version in snapshot)
+        {
+            if (!IsSupportedProtocolVersion(version))
+            {
+                throw new McpException(
+                    $"Unsupported server protocol version '{version}'. Supported protocol versions: " +
+                    string.Join(", ", SupportedProtocolVersions) + ".");
+            }
+        }
+        return snapshot;
+    }
+
+    /// <summary>Only the adopting revision uses the typed tool wire contract.</summary>
+    internal static bool UsesTypedToolResults(string? protocolVersion)
+        => protocolVersion == March2027ProtocolVersion;
 
     /// <summary>
     /// Returns <see langword="true"/> if the given protocol version is available through the
