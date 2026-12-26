@@ -30,6 +30,18 @@ public class Program
             builder.Logging.AddProvider(loggerProvider);
         }
 
+        // Run the SEP-3676 catalog separately so released conformance suites keep their original tools.
+        if (builder.Configuration["MCP_CONFORMANCE_SCENARIO"] == "typed-results")
+        {
+            builder.Services.AddMcpServer(options =>
+                options.SupportedProtocolVersions = ["2027-03-30", "2026-07-28", "2025-11-25"])
+                .WithHttpTransport(options => options.Stateless = true)
+                .WithTools(Sep3676Tools.Create());
+            var typedApp = builder.Build();
+            typedApp.MapMcp();
+            return typedApp;
+        }
+
         // Configure the default, stateful MCP server (served at "/").
         ConfigureConformanceMcpServer(builder.Services, stateless: false);
 

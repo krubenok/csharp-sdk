@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text.Json;
 using System.Web;
 using Microsoft.Extensions.Logging;
+using ModelContextProtocol;
 using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -43,8 +44,8 @@ McpClientOptions options = new()
     },
 };
 
-// The default client now prefers the 2026-07-28 protocol (probing with server/discover and
-// falling back to an initialize handshake). The "initialize" and "sse-retry" scenarios
+// The default client probes with server/discover and falls back to an initialize
+// handshake. The "initialize" and "sse-retry" scenarios
 // specifically exercise the initialize handshake and SSE resumability (removed in the
 // 2026-07-28 protocol) and strictly expect initialize as the first message. The alpha.9
 // json-schema-ref-no-deref server also uses a bundled Node transport that rejects the draft
@@ -163,6 +164,41 @@ try
 
     switch (scenario)
     {
+        case "typed-results-client":
+        {
+            if (mcpClient.NegotiatedProtocolVersion != "2027-03-30")
+            {
+                throw new InvalidOperationException("The server did not negotiate typed tool results.");
+            }
+
+            var outcomes = new Dictionary<string, object?>();
+            foreach (var tool in await mcpClient.ListToolsAsync())
+            {
+                if (tool.Name == "report")
+                {
+                    continue;
+                }
+
+                try
+                {
+                    outcomes[tool.Name] = await mcpClient.CallToolValueAsync(tool.Name);
+                }
+                catch (McpToolException)
+                {
+                    outcomes[tool.Name] = "tool-error";
+                }
+                catch (McpException error) when (error is not (McpProtocolException or McpToolResultLimitException))
+                {
+                    outcomes[tool.Name] = "rejected";
+                }
+            }
+
+            // The fixture changes this definition while the first call is paused.
+            await mcpClient.ListToolsAsync();
+            outcomes["pinAgain"] = await mcpClient.CallToolValueAsync("pin");
+            await mcpClient.CallToolValueAsync("report", outcomes);
+            break;
+        }
         case "tools_call":
         {
             var tools = await mcpClient.ListToolsAsync();
