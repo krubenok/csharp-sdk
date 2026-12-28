@@ -251,6 +251,12 @@ value and runtime schema. `CallToolTypedAsync` returns the validated envelope in
 `IsError` and host metadata. Keep that envelope in the host. For chat, `CallToolAsync`
 projects text and schema-identified attachments into the existing `Content` API.
 
+`urn:mcp:content-block` is closed for the negotiated revision. To include a custom chart,
+declare a separate `items.anyOf` branch for `example/chart`. Both schemas must accept every
+item or the client rejects the entire result. `CallToolValueAsync` preserves the chart as
+data and `CallToolAsync` includes it in the JSON text. If your UI hides it, flag the
+position and type locally and avoid replaying the call.
+
 The client discovers missing definitions before dispatch, pins the schema across requests
 for more input, and validates a success against both schemas without retrying the call.
 References resolve offline, including the five MCP block identifiers. Use a separate

@@ -32,6 +32,15 @@ internal static class Sep3676Tools
             """);
 
         // The SDK validates these arguments and projects the same values for each revision.
+        yield return Echo("typed_custom", "items", (JsonElement items) => items, """
+            { "type": "array", "items": { "anyOf": [
+                { "$ref": "urn:mcp:content-block" },
+                { "type": "object", "properties": {
+                    "type": { "const": "example/chart" },
+                    "values": { "type": "array", "items": { "type": "number" } }
+                }, "required": ["type", "values"] }
+            ] } }
+            """);
         yield return Echo("typed_media", "image", (JsonElement image) => image, """{ "$ref": "urn:mcp:image" }""");
         yield return Echo("typed_mixed", "items", (JsonElement items) => items, """
             { "type": "array", "items": { "$ref": "urn:mcp:content-block" } }

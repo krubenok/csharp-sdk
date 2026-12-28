@@ -213,6 +213,24 @@ public class TypedToolResultsTests(ITestOutputHelper output) : ClientServerTestB
     }
 
     [Fact]
+    public async Task DeclaredCustomItemsRemainDataForProgramsAndChat()
+    {
+        const string schema = """
+            {"type":"array","items":{"anyOf":[
+                {"$ref":"urn:mcp:content-block"},
+                {"type":"object","properties":{"type":{"const":"example/chart"}},"required":["type"]}
+            ]}}
+            """;
+        var items = JsonElement.Parse("""["Summary",{"type":"example/chart","values":[1,2]}]""");
+        Serve(Tool(() => items, schema));
+        await using var client = await CreateMcpClientForServer();
+        Assert.True(JsonElement.DeepEquals(items, await client.CallToolValueAsync("test", cancellationToken: Token)));
+        var chat = await client.CallToolAsync("test", cancellationToken: Token);
+        var text = Assert.IsType<TextContentBlock>(Assert.Single(chat.Content));
+        Assert.True(JsonElement.DeepEquals(items, JsonElement.Parse(text.Text)));
+    }
+
+    [Fact]
     public async Task RejectsInvalidMediaAtSchemaIdentifiedPathsBeforeProgramDelivery()
     {
         RewriteResponse(body => body["result"]!["data"] = "invalid!");
