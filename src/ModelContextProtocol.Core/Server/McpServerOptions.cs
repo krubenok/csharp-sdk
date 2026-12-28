@@ -36,15 +36,14 @@ public sealed class McpServerOptions
     /// <remarks>
     /// <para>
     /// The protocol version defines which features and message formats this server supports. Supported
-    /// values are <c>2024-11-05</c>, <c>2025-03-26</c>, <c>2025-06-18</c>, <c>2025-11-25</c>, and
-    /// <c>2026-07-28</c>.
+    /// values are <c>2024-11-05</c>, <c>2025-03-26</c>, <c>2025-06-18</c>, <c>2025-11-25</c>,
+    /// <c>2026-07-28</c> and the planned <c>2027-03-30</c> revision.
     /// </para>
     /// <para>
-    /// If <see langword="null"/>, the server supports all of the versions listed above. For clients using
+    /// By default the server supports all listed revisions through <c>2026-07-28</c>. For clients using
     /// the <c>initialize</c> handshake, the server returns the requested initialize-capable version when it
-    /// is supported and otherwise returns <c>2025-11-25</c>. For clients using <c>server/discover</c> and
-    /// per-request metadata, the server advertises the supported per-request metadata versions; currently
-    /// this is <c>2026-07-28</c>.
+    /// is supported and otherwise returns its latest supported handshake revision. For clients using
+    /// <c>server/discover</c> the server advertises its supported per-request metadata versions.
     /// </para>
     /// <para>
     /// Set this property to a specific supported value to pin the server to that version. Setting it to
@@ -53,6 +52,18 @@ public sealed class McpServerOptions
     /// </para>
     /// </remarks>
     public string? ProtocolVersion { get; set; }
+
+    /// <summary>Gets or sets the revisions to serve when more than one revision is required.</summary>
+    /// <remarks>
+    /// Leave <see cref="ProtocolVersion"/> unset when using this option. For example, use
+    /// <c>["2027-03-30", "2026-07-28", "2025-11-25"]</c> to support typed and earlier tool results.
+    /// Review tool outputs before enabling March. Only tools with an object-valued output schema
+    /// are available on that revision and their entire structured value is visible to programs.
+    /// </remarks>
+    public IReadOnlyList<string>? SupportedProtocolVersions { get; set; }
+
+    /// <summary>Gets or sets the local limits for typed tool validation.</summary>
+    public McpToolResultLimits ToolResultLimits { get; set; } = new();
 
     /// <summary>
     /// Gets or sets a timeout used for the client-server initialization handshake sequence.

@@ -38,11 +38,45 @@ public sealed class CallToolResult : Result
     public IList<ContentBlock> Content { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets an optional JSON object representing the structured result of the tool call.
+    /// Gets or sets the structured value of the tool call. An absent field is <see langword="null"/>;
+    /// an explicit JSON null has <see cref="JsonValueKind.Null"/>.
     /// </summary>
     [JsonPropertyName("structuredContent")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonConverter(typeof(StructuredContentConverter))]
     public JsonElement? StructuredContent { get; set; }
+
+    /// <summary>Distinguishes a JSON null value from an absent structuredContent field.</summary>
+    [System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+    public sealed class StructuredContentConverter : JsonConverter<JsonElement?>
+    {
+        /// <inheritdoc/>
+        public override bool HandleNull => true;
+
+        /// <inheritdoc/>
+        public override JsonElement? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            JsonElement.ParseValue(ref reader);
+
+        /// <inheritdoc/>
+        public override void Write(Utf8JsonWriter writer, JsonElement? value, JsonSerializerOptions options)
+        {
+            if (value is { } element)
+            {
+                element.WriteTo(writer);
+            }
+            else
+            {
+                writer.WriteNullValue();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the JSON Schema for this invocation on the typed tool revision.
+    /// Leave unset to infer it from the advertised output schema. Earlier revisions omit it.
+    /// </summary>
+    [JsonIgnore]
+    public JsonElement? ResultSchema { get; set; }
 
     /// <summary>
     /// Gets or sets a value that indicates whether the tool call was unsuccessful.

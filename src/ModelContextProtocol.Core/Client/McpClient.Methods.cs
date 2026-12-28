@@ -192,6 +192,9 @@ public abstract partial class McpClient : McpSession
     {
         ToolCacheClearing?.Invoke();
 
+        bool typed = McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion);
+        HashSet<string>? cursors = typed ? [] : null;
+        HashSet<string>? names = typed ? [] : null;
         List<McpClientTool>? tools = null;
         ListToolsRequestParams requestParams = new() { Meta = options?.GetMetaForRequest() };
         do
@@ -200,6 +203,11 @@ public abstract partial class McpClient : McpSession
             tools ??= new(toolResults.Tools.Count);
             foreach (var tool in toolResults.Tools)
             {
+                if (names?.Add(tool.Name) == false)
+                {
+                    throw new McpException("Duplicate tool definition.");
+                }
+
                 // Validate x-mcp-header annotations per SEP-2243. The spec requires Streamable HTTP
                 // clients to exclude tools with invalid annotations and permits other transports
                 // (e.g., stdio) to ignore the annotations entirely. This client validates on all
@@ -210,14 +218,29 @@ public abstract partial class McpClient : McpSession
                     continue;
                 }
 
-                ToolDiscovered?.Invoke(tool);
+                if (!typed)
+                {
+                    ToolDiscovered?.Invoke(tool);
+                }
                 tools.Add(new(this, tool, options?.JsonSerializerOptions));
             }
 
             requestParams.Cursor = toolResults.NextCursor;
+            if (requestParams.Cursor is { } cursor && cursors?.Add(cursor) == false)
+            {
+                throw new McpException("Repeated tools/list cursor.");
+            }
         }
         while (requestParams.Cursor is not null);
 
+        // A failed or incomplete typed listing must not seed later validation.
+        if (typed)
+        {
+            foreach (var tool in tools)
+            {
+                ToolDiscovered?.Invoke(tool.ProtocolTool);
+            }
+        }
         return tools;
     }
 
@@ -272,6 +295,11 @@ public abstract partial class McpClient : McpSession
         where TResult : ICacheableResult
     {
         var result = await resultTask.ConfigureAwait(false);
+        if (result is ListToolsResult page && McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion) &&
+            page.Tools.Any(t => t.OutputSchema?.ValueKind != JsonValueKind.Object))
+        {
+            throw new McpException("Every listed tool must provide an object-valued outputSchema.");
+        }
         ValidateCacheableResult(method, result);
         return result;
     }
@@ -1042,6 +1070,11 @@ public abstract partial class McpClient : McpSession
         CancellationToken cancellationToken = default)
     {
         Throw.IfNull(requestParams);
+
+        if (McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion))
+        {
+            return PresentTypedToolAsync(requestParams, cancellationToken);
+        }
 
         return SendRequestAsync(
             RequestMethods.ToolsCall,

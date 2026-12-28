@@ -76,6 +76,9 @@ public sealed class JsonRpcMessageContext
     /// </remarks>
     public IDictionary<string, object?>? Items { get; set; }
 
+    // Bind both transport headers and result validation to the same tool through every input round.
+    internal Tool? PinnedTool { get; set; }
+
     /// <summary>
     /// Gets or sets the routing name for this message.
     /// </summary>

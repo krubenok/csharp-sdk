@@ -67,7 +67,17 @@ internal sealed partial class McpClientImpl : McpClient
             outgoingMessageFilter: null,
             _logger);
 
-        ToolDiscovered = tool => _toolCache[tool.Name] = tool;
+        ToolResultLimits = options.ToolResultLimits;
+        FindKnownTool = name => _toolCache.TryGetValue(name, out var tool) ? tool : null;
+        ToolDiscovered = CacheTool;
+        _ = notificationHandlers.Register(NotificationMethods.ToolListChangedNotification, (_, _) =>
+        {
+            if (McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion))
+            {
+                ToolCacheClearing?.Invoke();
+            }
+            return default;
+        }, temporary: false);
         ToolRejected = (tool, reason) => LogToolRejected(tool.Name, reason);
         ToolCacheClearing = () =>
         {
@@ -413,6 +423,15 @@ internal sealed partial class McpClientImpl : McpClient
                         fallbackToInitialize = true;
                     }
 
+                    // Discovery is only a probe. Select the newest common revision before the first
+                    // operation, even if an older HTTP transport required a July probe.
+                    if (discoverResult is not null && _options.ProtocolVersion is null &&
+                        discoverResult.SupportedVersions.Contains(McpProtocolVersions.March2027ProtocolVersion))
+                    {
+                        discoverVersion = McpProtocolVersions.March2027ProtocolVersion;
+                        _sessionHandler.NegotiatedProtocolVersion = _negotiatedProtocolVersion = discoverVersion;
+                    }
+
                     if (discoverResult is not null && !discoverResult.SupportedVersions.Contains(discoverVersion))
                     {
                         // Server is reachable and supports server/discover, but doesn't support the
@@ -623,10 +642,15 @@ internal sealed partial class McpClientImpl : McpClient
 
         var snapshot = tools as IReadOnlyCollection<Tool> ?? [.. tools];
 
+        HashSet<string>? names = McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion) ? [] : null;
         List<string>? rejections = null;
         foreach (var tool in snapshot)
         {
             Throw.IfNull(tool);
+            if (names is not null && (tool.OutputSchema?.ValueKind != JsonValueKind.Object || !names.Add(tool.Name)))
+            {
+                throw new ArgumentException("Typed tools require a unique name and an object-valued outputSchema.", nameof(tools));
+            }
 
             if (!McpHeaderExtractor.ValidateToolSchema(tool, out var rejectionReason))
             {
@@ -645,9 +669,15 @@ internal sealed partial class McpClientImpl : McpClient
         foreach (var tool in snapshot)
         {
             _registeredToolNames[tool.Name] = 0;
-            _toolCache[tool.Name] = tool;
+            CacheTool(tool);
         }
     }
+
+    // Detach the definition from mutable protocol objects returned to the caller.
+    private void CacheTool(Tool tool) =>
+        _toolCache[tool.Name] = McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion)
+            ? new Tool { Name = tool.Name, InputSchema = tool.InputSchema.Clone(), OutputSchema = tool.OutputSchema?.Clone() }
+            : tool;
 
     /// <inheritdoc/>
     public override void RemoveKnownTools(IEnumerable<string> toolNames)
@@ -682,6 +712,12 @@ internal sealed partial class McpClientImpl : McpClient
     /// <inheritdoc/>
     public override async Task<JsonRpcResponse> SendRequestAsync(JsonRpcRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.Method == RequestMethods.ToolsCall && McpProtocolVersions.UsesTypedToolResults(NegotiatedProtocolVersion) &&
+            request.Context?.PinnedTool is null)
+        {
+            throw new McpException("Use CallToolAsync, CallToolValueAsync or CallToolTypedAsync for typed tool calls.");
+        }
+
         // For tools/call requests, attach the cached tool definition to the message context
         // so the transport can add custom Mcp-Param-* headers based on x-mcp-header schema annotations.
         if (request.Method == RequestMethods.ToolsCall &&
@@ -689,7 +725,7 @@ internal sealed partial class McpClientImpl : McpClient
             paramsObjForHeaders.TryGetPropertyValue("name", out var nameNode) &&
             nameNode?.GetValue<string>() is { } toolName)
         {
-            if (_toolCache.TryGetValue(toolName, out var tool))
+            if (request.Context?.PinnedTool is { } tool || _toolCache.TryGetValue(toolName, out tool))
             {
                 request.Context ??= new();
                 request.Context.Items ??= new Dictionary<string, object?>();
@@ -709,11 +745,22 @@ internal sealed partial class McpClientImpl : McpClient
         {
             JsonRpcResponse response = await _sessionHandler.SendRequestAsync(request, cancellationToken).ConfigureAwait(false);
 
-            // Check if the result is an InputRequiredResult by looking at result_type.
+            // Check the discriminator before any MRTR continuation can replay a malformed result.
+            if (request.Context?.PinnedTool is not null && response.Result is JsonObject typed &&
+                typed.TryGetPropertyValue("resultType", out var discriminator) && discriminator?.GetValueKind() != JsonValueKind.String)
+            {
+                throw new McpException("Invalid typed result discriminator.");
+            }
             if (response.Result is JsonObject resultObj &&
                 resultObj.TryGetPropertyValue("resultType", out var resultTypeNode) &&
                 resultTypeNode?.GetValue<string>() is "input_required")
             {
+                if (request.Context?.PinnedTool is not null &&
+                    (resultObj.ContainsKey("result") || resultObj.ContainsKey("resultSchema") || resultObj.ContainsKey("isError") ||
+                     resultObj.ContainsKey("content") || resultObj.ContainsKey("structuredContent")))
+                {
+                    throw new McpException("A paused tool call cannot contain a completed result.");
+                }
                 WarnIfInputRequiredResultOnNonMrtrSession(request.Method);
 
                 var inputRequiredResult = JsonSerializer.Deserialize(response.Result, McpJsonUtilities.JsonContext.Default.InputRequiredResult)

@@ -160,6 +160,7 @@ public static partial class McpJsonUtilities
     // MCP Request Params / Results
     [JsonSerializable(typeof(CallToolRequestParams))]
     [JsonSerializable(typeof(CallToolResult))]
+    [JsonSerializable(typeof(TypedToolResult))]
     [JsonSerializable(typeof(CompleteRequestParams))]
     [JsonSerializable(typeof(CompleteResult))]
     [JsonSerializable(typeof(CreateMessageRequestParams))]
@@ -225,6 +226,7 @@ public static partial class McpJsonUtilities
     [JsonSerializable(typeof(IReadOnlyDictionary<string, object>))]
     [JsonSerializable(typeof(ProgressToken))]
     [JsonSerializable(typeof(JsonElement))]
+    [JsonSerializable(typeof(System.Text.Json.Nodes.JsonArray))]
     [JsonSerializable(typeof(Implementation))]
     [JsonSerializable(typeof(ClientCapabilities))]
     [JsonSerializable(typeof(ServerCapabilities))]

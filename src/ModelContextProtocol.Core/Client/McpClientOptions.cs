@@ -53,11 +53,11 @@ public sealed class McpClientOptions
     /// <remarks>
     /// <para>
     /// Supported values are <c>2024-11-05</c>, <c>2025-03-26</c>, <c>2025-06-18</c>, <c>2025-11-25</c>,
-    /// and <c>2026-07-28</c>.
+    /// <c>2026-07-28</c> and the planned <c>2027-03-30</c> revision.
     /// </para>
     /// <para>
-    /// When <see langword="null"/> (the default), the client prefers the latest revision (<c>2026-07-28</c>),
-    /// which removed the <c>initialize</c> handshake and Streamable HTTP sessions. It probes with
+    /// When <see langword="null"/> (the default), the client probes with <c>2026-07-28</c> to support
+    /// older transports and selects <c>2027-03-30</c> when advertised. It probes with
     /// <c>server/discover</c> and automatically falls back to the <c>initialize</c> handshake,
     /// downgrading to an initialize-capable version the server advertises, when the server does not support that revision.
     /// </para>
@@ -76,6 +76,9 @@ public sealed class McpClientOptions
     /// </para>
     /// </remarks>
     public string? ProtocolVersion { get; set; }
+
+    /// <summary>Gets or sets the local limits for typed tool validation.</summary>
+    public McpToolResultLimits ToolResultLimits { get; set; } = new();
 
     /// <summary>
     /// Gets or sets a timeout for the client-server initialization handshake sequence.

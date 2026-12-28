@@ -171,7 +171,10 @@ public record Order(
 
 #### Content annotations
 
-Any content block can include <xref:ModelContextProtocol.Protocol.Annotations> to provide hints about the intended audience and priority:
+On released revisions, content blocks can include <xref:ModelContextProtocol.Protocol.Annotations>
+to provide hints about the intended audience and priority. Typed tool results omit
+`annotations.audience` on MCP blocks at every nesting level. A domain field named `audience`
+is unaffected.
 
 ```csharp
 new TextContentBlock
@@ -184,6 +187,82 @@ new TextContentBlock
     }
 }
 ```
+
+### Serving typed and earlier tool results
+
+[SEP-3676](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/3676) introduces
+typed tool results for the planned `2027-03-30` revision. Servers default to released revisions.
+Review what programs may see before enabling March. Only tools with an object-valued
+`outputSchema` are listed and callable on that revision.
+
+Use the same `UseStructuredContent = true` attribute or creation option for all revisions.
+The SDK derives a schema from the return type and adapts the value for the negotiated revision.
+
+```csharp
+var count = McpServerTool.Create((string text) => text.Length, new()
+{
+    Name = "count",
+    UseStructuredContent = true,
+    // Optional. The SDK supplies a default presentation for earlier clients.
+    LegacyContentFormatter = value =>
+        [new TextContentBlock { Text = $"{value.GetInt32()} characters" }],
+});
+
+builder.Services.AddMcpServer(options =>
+    options.SupportedProtocolVersions = ["2027-03-30", "2026-07-28", "2025-11-25"])
+    .WithStdioServerTransport()
+    .WithTools([count]);
+```
+
+The same configuration works with stateless Streamable HTTP. To serve March alone set
+`ProtocolVersion = "2027-03-30"` and leave `SupportedProtocolVersions` unset.
+
+| Revision     | What a call with `text = "hello"` returns                                 |
+| ------------ | ------------------------------------------------------------------------ |
+| `2027-03-30` | `result: 5` and an integer `resultSchema`                                 |
+| `2026-07-28` | `structuredContent: 5` and a text block containing `5 characters`          |
+| `2025-11-25` | `structuredContent: {"result":5}` and the same text block                 |
+
+For dynamic data, supply `OutputSchema = JsonElement.Parse("{}")` and return a
+<xref:ModelContextProtocol.Protocol.TypedToolResult> with a JSON `Result` and a per-call
+`ResultSchema`. This lets an empty query result describe its columns. Use `Meta` for private
+host state. Throw an <xref:ModelContextProtocol.McpException> with a safe message for an
+execution failure. A custom handler returning <xref:ModelContextProtocol.Protocol.CallToolResult>
+directly must supply its own structured value and earlier content blocks.
+
+### Using tool values in a program
+
+Clients automatically select March when the server advertises it. Use the value helper to
+invoke a tool once and get the JSON value on any supported revision.
+
+```csharp
+var arguments = new Dictionary<string, object?> { ["text"] = "hello" };
+JsonElement value = await client.CallToolValueAsync("count", arguments);
+```
+
+With an earlier server the helper prefers `structuredContent`, including an explicit JSON
+`null`, then a single text string, then the array of content blocks. It preserves a legacy
+`{"result":5}` object because a field called `result` could be application data.
+Use `CallToolValueAsync<int>` when the server returns a number on every revision you support.
+Execution failures throw <xref:ModelContextProtocol.McpToolException>.
+
+Two helpers require a typed connection. `CallToolValueWithSchemaAsync` returns the program
+value and runtime schema. `CallToolTypedAsync` returns the validated envelope including
+`IsError` and host metadata. Keep that envelope in the host. For chat, `CallToolAsync`
+projects text and schema-identified attachments into the existing `Content` API.
+
+`urn:mcp:content-block` is closed for the negotiated revision. To include a custom chart,
+declare a separate `items.anyOf` branch for `example/chart`. Both schemas must accept every
+item or the client rejects the entire result. `CallToolValueAsync` preserves the chart as
+data and `CallToolAsync` includes it in the JSON text. If your UI hides it, flag the
+position and type locally and avoid replaying the call.
+
+The client discovers missing definitions before dispatch, pins the schema across requests
+for more input, and validates a success against both schemas without retrying the call.
+References resolve offline, including the five MCP block identifiers. Use a separate
+client per authorization context. Configure <xref:ModelContextProtocol.McpToolResultLimits>
+on the client or server for local validation budgets. Result size limits are opt-in and
+accepted values are never truncated.
 
 ### Consuming tools on the client
 

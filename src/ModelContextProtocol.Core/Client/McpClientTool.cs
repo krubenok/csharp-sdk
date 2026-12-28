@@ -140,6 +140,14 @@ public sealed class McpClientTool : AIFunction
             return await _marshalResult(result, cancellationToken).ConfigureAwait(false);
         }
 
+        // The March projection already contains presentation text and schema-directed attachments.
+        // Serializing the envelope would disclose host metadata and duplicate the result.
+        if (McpProtocolVersions.UsesTypedToolResults(_client.NegotiatedProtocolVersion))
+        {
+            return result.Content.Select(block => block.ToAIContent(JsonSerializerOptions) ??
+                new TextContent(block is ResourceLinkBlock link ? link.Uri : block.Type)).ToArray();
+        }
+
         // We want to translate the result content into AIContent, using AIContent as the exchange types, so
         // that downstream IChatClients can specialize handling based on the content (e.g. sending image content
         // back to the AI service as a multi-modal tool response). However, when there is additional information
